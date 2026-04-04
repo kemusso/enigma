@@ -8,19 +8,23 @@
 int	net_init_sender(void)
 {
 	int	sockfd;
-	int	broadcast;
 
 	sockfd = socket(AF_INET, SOCK_DGRAM, 0);
 	if (sockfd < 0)
 		return (-1);
-	broadcast = 1;
-	if (setsockopt(sockfd, SOL_SOCKET, SO_BROADCAST, &broadcast,
-			sizeof(broadcast)) < 0)
-	{
-		close(sockfd);
-		return (-1);
-	}
 	return (sockfd);
+}
+
+static int	net_join_multicast(int sockfd)
+{
+	struct ip_mreq	mreq;
+
+	mreq.imr_multiaddr.s_addr = inet_addr(MULTICAST_ADDR);
+	mreq.imr_interface.s_addr = htonl(INADDR_ANY);
+	if (setsockopt(sockfd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq,
+			sizeof(mreq)) < 0)
+		return (-1);
+	return (0);
 }
 
 int	net_init_receiver(void)
@@ -47,6 +51,11 @@ int	net_init_receiver(void)
 		close(sockfd);
 		return (-1);
 	}
+	if (net_join_multicast(sockfd) < 0)
+	{
+		close(sockfd);
+		return (-1);
+	}
 	return (sockfd);
 }
 
@@ -61,7 +70,7 @@ int	net_send(int sockfd, const char *user, const char *msg)
 	memset(&dest, 0, sizeof(dest));
 	dest.sin_family = AF_INET;
 	dest.sin_port = htons(UDP_PORT);
-	dest.sin_addr.s_addr = inet_addr(BROADCAST_ADDR);
+	dest.sin_addr.s_addr = inet_addr(MULTICAST_ADDR);
 	sent = sendto(sockfd, buf, len, 0, (struct sockaddr *)&dest, sizeof(dest));
 	if (sent < 0)
 		return (-1);
